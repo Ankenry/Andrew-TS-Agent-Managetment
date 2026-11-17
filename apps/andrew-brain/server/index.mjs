@@ -4,10 +4,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createReader, ReaderError } from './brain-reader.mjs';
 import {createWorkspaceApi} from './workspace-api.mjs';
+import {createWorkspaceHub} from './workspace-hub.mjs';
 const appRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-export function createApp({root='/home/avada/avada-brain',fixture=false,uiPort=5191,workspaceRoot=path.resolve(appRoot,'../..'),workspaceStateFile,orca=null,worktreeId=null}={}) {
+export function createApp({root='/home/avada/avada-brain',fixture=false,uiPort=5191,workspaceRoot=path.resolve(appRoot,'../..'),workspaceStateFile,orca=null,worktreeId=null,workspaceRegistry,workspaceCatalog,workspaceDiscovery,distRoot=fixture&&process.env.BRAIN_TEST_DIST?path.resolve(process.env.BRAIN_TEST_DIST):path.join(appRoot,'dist')}={}) {
  const reader=createReader(root);
- const workspace=createWorkspaceApi({root:workspaceRoot,stateFile:workspaceStateFile,orca,fixture,worktreeId});
+ const legacyFixture=fixture&&!workspaceCatalog;
+ const workspace=legacyFixture?createWorkspaceApi({root:workspaceRoot,stateFile:workspaceStateFile,orca,fixture,worktreeId}):createWorkspaceHub({root:workspaceRoot,stateFile:workspaceStateFile,orca,fixture,worktreeId,registry:workspaceRegistry,catalog:workspaceCatalog,discovery:workspaceDiscovery});
  const server=http.createServer(async(req,res)=>{
   const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
   const allowed=[`127.0.0.1:${req.socket.localPort}`,`localhost:${req.socket.localPort}`,`127.0.0.1:${uiPort}`,`localhost:${uiPort}`];
@@ -15,6 +17,7 @@ export function createApp({root='/home/avada/avada-brain',fixture=false,uiPort=5
   if(req.headers.origin&&!allowed.some(h=>req.headers.origin===`http://${h}`))return send(403,{error:{code:'ORIGIN_DENIED',message:'Origin không được phép.'}});
   try {
    const url=new URL(req.url,'http://localhost');
+   if(legacyFixture&&req.method==='GET'&&url.pathname==='/api/workspaces')return send(200,{defaultId:'project',intent:'',items:[{id:'project',name:path.basename(workspaceRoot),path:workspaceRoot,root:true,removeAvailable:false,removeReason:'Fixture workspace.'}],createAvailable:false,operations:[]});
    if(await workspace(req,url,send,res))return;
    if(req.method!=='GET')return send(405,{error:{code:'READ_ONLY',message:'Kho ghi chú chỉ đọc; không có endpoint sửa note hoặc gọi AI.'}});
    if(url.pathname==='/api/health')return send(200,{ok:true,readOnly:true,dataset:fixture?'fixture':'local',providerConfigured:false});
@@ -26,7 +29,7 @@ export function createApp({root='/home/avada/avada-brain',fixture=false,uiPort=5
    if(url.pathname.startsWith('/api/'))return send(404,{error:{code:'NOT_FOUND',message:'Endpoint không tồn tại.'}});
    const relative=url.pathname==='/'?'index.html':url.pathname.replace(/^\//,'');
    if(relative!=='index.html'&&!/^assets\/[a-zA-Z0-9_.-]+$/.test(relative))return send(404,{error:{code:'NOT_FOUND',message:'Không tìm thấy trang.'}});
-   const file=await fs.readFile(path.join(appRoot,'dist',relative));const mime=relative.endsWith('.css')?'text/css':relative.endsWith('.js')?'text/javascript':'text/html';
+   const file=await fs.readFile(path.join(distRoot,relative));const mime=relative.endsWith('.css')?'text/css':relative.endsWith('.js')?'text/javascript':'text/html';
    res.writeHead(200,{'Content-Type':mime+'; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});res.end(file);
   }catch(e){if(e instanceof ReaderError)return send(e.status,{error:{code:e.code,message:e.message}});return send(503,{error:{code:'READ_FAILED',message:'Chưa đọc được nguồn. Kiểm tra thư mục brain rồi thử lại.'}});}
  });

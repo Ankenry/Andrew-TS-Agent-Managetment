@@ -233,25 +233,46 @@ class BrainApplication(Gtk.Application):
 
     def _smoke_check(self):
         self.smoke_thinking_seen = False
+        self.smoke_agent_tab_seen = False
         self.smoke_submitted = False
-        self.webview.evaluate_javascript("document.querySelector('.wm-agent').click()", -1, None, None, None, None, None)
+        self.webview.evaluate_javascript("window.addEventListener('error',event=>{window.__smokeJsError=event.message;});document.querySelector('.wm-agent').click()", -1, None, None, None, None, None)
         GLib.timeout_add(200, self._smoke_chat)
         return False
 
     def _smoke_chat(self):
-        script = "JSON.stringify({connected:document.body.innerText.includes('Đã đọc được phản hồi từ phiên Codex minh họa.'),thinking:!!document.querySelector('.wm-thinking'),reply:document.body.innerText.includes('Phản hồi WebKit đã nhận thành công.'),privateLeak:document.body.innerText.includes('SECRET_')})"
+        script = "JSON.stringify({connected:document.body.innerText.includes('Đã đọc được phản hồi từ phiên Codex minh họa.')&&!!document.querySelector('.wm-shortcut-input input:not(:disabled)')&&!!document.querySelector('.wm-model-control select:not(:disabled)'),thinking:!!document.querySelector('.wm-thinking'),agentTab:!!document.querySelector('.wm-agent-activity.is-working[aria-label^=\"Orca báo đang xử lý\"]'),reply:document.body.innerText.includes('Phản hồi WebKit đã nhận thành công.'),privateLeak:document.body.innerText.includes('SECRET_'),keyboard:window.__keyboardSmoke||null,scriptError:window.__keyboardSmokeError||null,draftLength:document.querySelector('#wm-native-question')?.value.length,sendDisabled:document.querySelector('.wm-native-chat .wm-compose-bottom button')?.disabled,hasAlert:!!document.querySelector('[role=alert]'),bodyTail:document.body.innerText.slice(-1200),jsError:window.__smokeJsError||null})"
         def done(view, result, *_):
             try:
                 data = json.loads(view.evaluate_javascript_finish(result).to_string())
+                self.smoke_last = data
                 assert not data['privateLeak']
                 self.smoke_thinking_seen = self.smoke_thinking_seen or data['thinking']
+                self.smoke_agent_tab_seen = self.smoke_agent_tab_seen or data['agentTab']
                 if data['reply']:
                     assert self.smoke_thinking_seen
                     self._smoke_verify()
                     return
                 if data['connected'] and not self.smoke_submitted:
                     self.smoke_submitted = True
-                    send = "const field=document.querySelector('#wm-native-question');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Kiểm tra hội thoại trong WebKit');field.dispatchEvent(new Event('input',{bubbles:true}));setTimeout(()=>document.querySelector('.wm-native-chat .wm-compose-bottom button').click(),100);"
+                    send = """(async()=>{
+                      const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+                      const input=document.querySelector('.wm-shortcut-input input');
+                      input.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'/status');input.dispatchEvent(new Event('input',{bubbles:true}));await delay(200);
+                      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,bubbles:true,cancelable:true}));await delay(100);
+                      const selectionOnly=!document.querySelector('.wm-status-projection');
+                      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,bubbles:true,cancelable:true}));await delay(500);
+                      const readStatus=!!document.querySelector('.wm-status-projection');
+                      document.querySelector('[aria-label="Đóng trạng thái phiên"]')?.click();await delay(150);
+                      const field=document.querySelector('#wm-native-question');field.focus();
+                      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Kiểm tra hội thoại trong WebKit');field.dispatchEvent(new Event('input',{bubbles:true}));await delay(100);
+                      field.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+                      field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:229,isComposing:true,bubbles:true,cancelable:true}));
+                      field.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
+                      field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,bubbles:true,cancelable:true}));await delay(150);
+                      window.__keyboardSmoke={selectionOnly,readStatus,compositionPreserved:field.value==='Kiểm tra hội thoại trong WebKit'&&!document.querySelector('.wm-thinking')};
+                      field.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',bubbles:true,cancelable:true}));
+                      field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,bubbles:true,cancelable:true}));
+                    })().catch(e=>{window.__keyboardSmokeError=e.name+': '+e.message;})"""
                     view.evaluate_javascript(send, -1, None, None, None, None, None)
                 GLib.timeout_add(200, self._smoke_chat)
             except Exception as error:
@@ -262,7 +283,7 @@ class BrainApplication(Gtk.Application):
         return False
 
     def _smoke_verify(self):
-        script = "JSON.stringify({title:document.title,tasks:document.querySelectorAll('.wm-task').length,agents:document.querySelectorAll('.wm-agent').length,fixture:document.body.innerText.includes('Dữ liệu minh họa'),layout:!!document.querySelector('.wm-files')&&!!document.querySelector('.wm-chat'),nativeChat:document.body.innerText.includes('Phản hồi WebKit đã nhận thành công.'),sessionControls:document.querySelectorAll('.wm-codex-controls select').length===3,renameButton:!!document.querySelector('.wm-agent-edit'),contextMeter:document.querySelector('.wm-context-meter')?.textContent.includes('12.345'),overflow:document.documentElement.scrollWidth>innerWidth})"
+        script = "JSON.stringify({title:document.title,tasks:document.querySelectorAll('.wm-task').length,agents:document.querySelectorAll('.wm-agent').length,fixture:document.body.innerText.includes('Dữ liệu minh họa'),layout:!!document.querySelector('.wm-files')&&!!document.querySelector('.wm-chat'),nativeChat:document.body.innerText.includes('Phản hồi WebKit đã nhận thành công.'),sessionControls:document.querySelectorAll('.wm-codex-controls select').length===3,renameButton:!!document.querySelector('.wm-agent-edit'),contextMeter:document.querySelector('.wm-context-meter')?.textContent.includes('12.345'),keyboard:window.__keyboardSmoke,overflow:document.documentElement.scrollWidth>innerWidth})"
         def done(view, result, *_):
             try:
                 data = json.loads(view.evaluate_javascript_finish(result).to_string())
@@ -271,6 +292,9 @@ class BrainApplication(Gtk.Application):
                 assert data['sandboxEnabled'] and not data['overflow']
                 assert data['nativeChat'] and self.smoke_thinking_seen
                 assert data['sessionControls'] and data['renameButton'] and data['contextMeter']
+                assert all(data['keyboard'].values())
+                assert self.smoke_agent_tab_seen
+                data['agentTabOrcaReportedSeen'] = self.smoke_agent_tab_seen
                 data['thinkingSeen'] = self.smoke_thinking_seen
                 print(json.dumps({'desktopSmoke': data}), flush=True)
                 view.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE,
@@ -296,7 +320,7 @@ class BrainApplication(Gtk.Application):
 
     def _smoke_timeout(self):
         self.result = 1
-        print(json.dumps({'desktopSmokeError': 'timeout'}), flush=True)
+        print(json.dumps({'desktopSmokeError': 'timeout', 'last': getattr(self, 'smoke_last', None)}), flush=True)
         self.quit()
         return False
 

@@ -4,7 +4,8 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-const run=promisify(execFile),versions=new Map();
+import {probeCodexVersion} from './codex-version.mjs';
+const run=promisify(execFile);
 export const permissionChoices=[{id:':read-only',name:'Chỉ đọc'},{id:':workspace',name:'Trong workspace'},{id:':danger-full-access',name:'Toàn quyền'}];
 const modelId=value=>typeof value==='string'&&/^[a-zA-Z0-9_.:/-]{1,120}$/.test(value)?value:null;
 export function permissionId(policy){
@@ -22,12 +23,10 @@ export function permissionFingerprint(policy){
 }
 export async function inspectCodexSettings(source){
  const home=source.codexHome;if(!home)return{supported:false,models:[],permissions:permissionChoices,runtime:{},message:'Chưa đọc được cấu hình phiên Codex.'};
- let models=[],runtime={},supported=false;
+ let models=[],runtime={},supported=false,nativeVersion=null;
  try{const cache=JSON.parse(await fs.readFile(path.join(home,'models_cache.json'),'utf8'));models=(cache.models||[]).filter(m=>m.visibility==='list'&&modelId(m.slug)).map(m=>({id:m.slug,name:typeof m.display_name==='string'?m.display_name.slice(0,80):m.slug,fast:(m.service_tiers||[]).some(t=>t.id==='priority')}));}catch{}
  try{
-  const executable=await fs.readlink(path.join(source.procRoot||'/proc',String(source.pid),'exe'));
-  let version=versions.get(executable);if(!version){version=(await run(executable,['--version'],{timeout:3000,maxBuffer:4096})).stdout;versions.set(executable,version);}
-  const match=/codex(?:-cli)?\s+(\d+)\.(\d+)\.(\d+)/i.exec(version);supported=!!match&&(Number(match[1])>0||Number(match[2])>=167);
+  const probe=await probeCodexVersion(source);nativeVersion=probe.version;const [major,minor]=nativeVersion.split('.').map(Number);supported=major>0||minor>=167;
  }catch{}
  try{
   const script=fileURLToPath(new URL('./codex-runtime.py',import.meta.url));
@@ -35,7 +34,7 @@ export async function inspectCodexSettings(source){
   const data=JSON.parse(stdout);let policy;try{policy=JSON.parse(data.sandbox_policy);}catch{}
   runtime={model:modelId(data.model),effort:modelId(data.reasoning_effort),permission:permissionId(policy),permissionFingerprint:permissionFingerprint(policy),approvalPolicy:['never','on-request','untrusted'].includes(data.approval_mode)?data.approval_mode:null};
  }catch{}
- return{supported,models,permissions:permissionChoices,runtime,...(!supported?{message:'Phiên này chưa hỗ trợ điều khiển inline; kiểm tra trong Orca.'}:{})};
+ return{supported,nativeVersion,models,permissions:permissionChoices,runtime,...(!supported?{message:'Phiên này chưa hỗ trợ điều khiển inline; kiểm tra trong Orca.'}:{})};
 }
 export function controlCommand(data,settings,currentModel){
  if(!settings.supported)throw Error('CONTROLS_UNAVAILABLE');

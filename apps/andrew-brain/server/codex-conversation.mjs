@@ -58,11 +58,11 @@ export async function validateCodexConversation(source){
 
 export class PublicConversation extends EventEmitter{
  constructor(source,{pollMs=250,maxMessages=60,maxHistoryBytes=2*1024*1024}={}){
-  super();Object.assign(this,{source,pollMs,maxMessages,maxHistoryBytes});this.id=randomUUID();this.messages=[];this.status={state:'idle',activity:'idle',turnId:null,startedAt:null};this.sequence=0;this.frames=[];this.carry=Buffer.alloc(0);this.offset=0;this.lineStart=0;this.timer=null;this.reading=false;this.closed=false;this.lastUsed=Date.now();
+  super();Object.assign(this,{source,pollMs,maxMessages,maxHistoryBytes});this.id=randomUUID();this.messages=[];this.status={state:'unknown',activity:'unobserved',turnId:null,startedAt:null};this.sequence=0;this.frames=[];this.carry=Buffer.alloc(0);this.offset=0;this.lineStart=0;this.timer=null;this.reading=false;this.closed=false;this.lastUsed=Date.now();this.refreshedAt=null;this.refreshFlight=null;
  }
  async initialize(){
   const meta=await header(this.source.filename);if(meta.id!==this.source.sessionId||await fs.realpath(meta.cwd)!==this.source.root)throw Error('CODEX_SOURCE_UNAVAILABLE');
-  this.file=await fs.open(this.source.filename,constants.O_RDONLY|constants.O_NOFOLLOW);try{const stat=await this.file.stat();this.ino=stat.ino;this.dev=stat.dev;this.offset=Math.max(0,stat.size-this.maxHistoryBytes);this.lineStart=this.offset;this.skipFirst=this.offset>0;this.historyTruncated=this.skipFirst;await this.readAvailable();return this;}catch(e){await this.file.close();this.file=null;throw e;}
+  this.file=await fs.open(this.source.filename,constants.O_RDONLY|constants.O_NOFOLLOW);try{const stat=await this.file.stat();this.ino=stat.ino;this.dev=stat.dev;this.offset=Math.max(0,stat.size-this.maxHistoryBytes);this.lineStart=this.offset;this.skipFirst=this.offset>0;this.historyTruncated=this.skipFirst;await this.readAvailable();this.refreshedAt=Date.now();return this;}catch(e){await this.file.close();this.file=null;throw e;}
  }
  snapshot(){return{id:this.id,sessionId:this.source.sessionId,messages:this.messages,status:this.status,usage:this.usage||null,sequence:this.sequence,historyTruncated:this.historyTruncated};}
  setUsage(usage){this.usage=usage;this.publish('usage',{usage});}
@@ -72,6 +72,7 @@ export class PublicConversation extends EventEmitter{
   const p=record.payload||{},parsedTime=typeof record.timestamp==='string'&&record.timestamp.length<50?Date.parse(record.timestamp):NaN,time=Number.isFinite(parsedTime)?new Date(parsedTime).toISOString():new Date().toISOString();
   if(record.type==='compacted'||record.type==='event_msg'&&p.type==='context_compacted'){this.setUsage(null);return;}
   if(record.type==='turn_context'){
+   if(typeof p.turn_id!=='string'||!new RegExp('^'+UUID.source+'$','i').test(p.turn_id)){this.setStatus({state:'error',activity:'unbound_turn',turnId:null});return;}
    if(typeof p.model==='string'&&this.status.model&&p.model!==this.status.model)this.setUsage(null);
    const runtime={permission:permissionId(p.active_permission_profile)||permissionId(p.permission_profile)||permissionId(p.sandbox_policy),permissionFingerprint:permissionFingerprint(p.permission_profile||p.sandbox_policy),approvalPolicy:['never','on-request','untrusted'].includes(p.approval_policy)?p.approval_policy:null,serviceTier:['default','standard','priority'].includes(p.service_tier)?p.service_tier:null};
    this.setStatus(runtime);
@@ -97,8 +98,8 @@ export class PublicConversation extends EventEmitter{
     if(Number.isSafeInteger(used)&&used>=0&&Number.isSafeInteger(total)&&total>0)this.setUsage({used,total,observedAt:time,model:this.status.model||null});
     return;
    }
-   if(p.type==='task_complete'&&(!p.turn_id||!this.status.turnId||p.turn_id===this.status.turnId)){const reply=this.messages.some(m=>m.role==='assistant'&&m.phase==='final'&&m.turnId===this.status.turnId);this.setStatus({state:reply?'completed':'error',activity:reply?'idle':'reply_missing',finishedAt:time});return;}
-   if(['task_aborted','turn_aborted','task_interrupted'].includes(p.type)){this.setStatus({state:'interrupted',activity:'idle',finishedAt:time});return;}
+   if(p.type==='task_complete'&&typeof p.turn_id==='string'&&this.status.turnId&&p.turn_id===this.status.turnId){const reply=this.messages.some(m=>m.role==='assistant'&&m.phase==='final'&&m.turnId===this.status.turnId);this.setStatus({state:'completed',activity:reply?'idle':'reply_missing',finishedAt:time});return;}
+   if(['task_aborted','turn_aborted','task_interrupted'].includes(p.type)&&typeof p.turn_id==='string'&&this.status.turnId&&p.turn_id===this.status.turnId){this.setStatus({state:'interrupted',activity:'idle',finishedAt:time});return;}
    if(['agent_reasoning','reasoning'].includes(p.type)){this.setStatus({state:'running',activity:'thinking'});return;}
    if(p.type==='error'){this.setStatus({state:'error',activity:'runtime_error'});return;}
    if(p.type==='item_completed'&&p.item?.type==='function_call')this.setStatus({state:'running',activity:/request_user_input/.test(p.item.name||'')?'waiting_input':'working'});
@@ -113,10 +114,13 @@ export class PublicConversation extends EventEmitter{
   }
  }
  async refresh(){
-  if(this.reading||this.closed)return;this.reading=true;
-  try{await this.readAvailable();if(!await validateCodexConversation(this.source))throw Error('CODEX_SOURCE_CHANGED');}
-  catch{this.setStatus({state:'disconnected',activity:'source_changed'});this.stop();}
-  finally{this.reading=false;}
+  if(this.refreshFlight)return this.refreshFlight;
+  if(this.closed){this.refreshedAt=null;return;}
+  this.refreshFlight=(async()=>{this.reading=true;try{
+    const beforeOffset=this.offset;await this.readAvailable();if(!await validateCodexConversation(this.source))throw Error('CODEX_SOURCE_CHANGED');this.refreshedAt=Date.now();if(this.needsRequestScan||this.scanAwaitingBytes&&this.offset>beforeOffset)this.onChange?.(this,{type:'requests-scan'});
+   }catch{this.refreshedAt=null;this.setStatus({state:'disconnected',activity:'source_changed'});this.stop();}
+   finally{this.reading=false;this.refreshFlight=null;}
+  })();return this.refreshFlight;
  }
  start(){if(!this.timer&&!this.closed){this.timer=setInterval(()=>void this.refresh(),this.pollMs);this.timer.unref();void this.refresh();}}
  stop(){if(this.timer)clearInterval(this.timer);this.timer=null;}
