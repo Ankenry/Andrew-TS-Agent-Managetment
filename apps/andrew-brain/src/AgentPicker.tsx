@@ -5,7 +5,7 @@ import {activityFor,activityLabels,type ActivityFrame} from './agent-activity';
 type Agent={id:string;title:string;engine:string;connected:boolean;writable:boolean;incarnationId:string;worktreeId:string};
 type Props={agents:Agent[];selectedId?:string;intent:string;renameAvailable:boolean;onSelect:(id:string)=>void;onRenamed:(agent:Agent,title:string)=>void;empty:string;activity?:ActivityFrame|null;activityNow?:number};
 function AgentIndicator({agent,frame,now}:{agent:Agent;frame:ActivityFrame|null;now:number}){
- const {state,tooltip}=activityFor(agent,frame,now),Icon=({working:LoaderCircle,idle:CircleDot,permission:ShieldQuestion,waiting:Pause,failed:CircleAlert,offline:Unplug,stale:Clock,unknown:Circle})[state];
+ const {state,tooltip}=activityFor(agent,frame,now),Icon=({working:LoaderCircle,idle:CircleDot,interrupted:Pause,permission:ShieldQuestion,waiting:Pause,failed:CircleAlert,offline:Unplug,stale:Clock,unknown:Circle})[state];
  return <span className={'wm-agent-activity is-'+state} role="img" aria-label={tooltip} title={tooltip} data-activity={state}><Icon size={14} aria-hidden="true"/></span>;
 }
 export default function AgentPicker({agents,selectedId,intent,renameAvailable,onSelect,onRenamed,empty,activity=null,activityNow=Date.now()}:Props){

@@ -136,6 +136,11 @@ export function createWorkspaceApi({root,stateFile=path.join(os.homedir(),'.loca
   const handle=async(req,url,send,res)=>{
     if(!url.pathname.startsWith('/api/workspace'))return false;
     try{
+      if(req.method==='POST'&&url.pathname==='/api/workspace/commands'&&orca.control?.send===false){await input(req);fail(409,'ANTIGRAVITY_SEND_UNAVAILABLE',orca.control.message);}
+      if(req.method==='POST'&&url.pathname==='/api/workspace/agents/open'){
+        const data=await input(req);if(data.confirm!==true||typeof orca.openAgent!=='function')fail(409,'EXTERNAL_OPEN_UNAVAILABLE','Mở đúng phiên trong Orca; app chưa hỗ trợ thao tác này.');
+        try{send(200,await orca.openAgent(data));}catch(e){fail(409,e.message==='EXTERNAL_AGENT_CHANGED'?'EXTERNAL_AGENT_CHANGED':'EXTERNAL_OPEN_UNCONFIRMED','Chưa xác nhận mở đúng phiên. Giữ bản nháp, kiểm tra workspace/agent trong Orca rồi tải lại; không gửi nội dung.');}return true;
+      }
       if(await shortcuts(req,url,send))return true;
       if(req.method==='GET'&&url.pathname==='/api/workspace/agents/activity'){
         readIntent(req);
@@ -144,7 +149,7 @@ export function createWorkspaceApi({root,stateFile=path.join(os.homedir(),'.loca
       if(req.method==='GET'&&url.pathname==='/api/workspace'){
         const [data,listing,agents]=await Promise.all([state(),files(),orca.list()]);
         agents.items=agents.items.map(a=>({...a,...(data.agentNames?.[nameKey(a)]?{title:data.agentNames[nameKey(a)].title}:{})}));agents.renameAvailable=typeof orca.rename==='function';
-        send(200,{id:'project',name:path.basename(root),path:root,intent,taskFeatures:TASK_FEATURES,tasks:data.tasks.map(taskView),files:listing,agents,chat:{available:!!chat,engine:'codex-local',via:'orca'},dataset:fixture?'fixture':'local'});return true;
+        send(200,{id:'project',name:path.basename(root),path:root,intent,taskFeatures:TASK_FEATURES,tasks:data.tasks.map(taskView),files:listing,agents,...(orca.control?{control:orca.control}:{}),chat:{available:!!chat,engine:'codex-local',via:'orca'},dataset:fixture?'fixture':'local'});return true;
       }
       if(req.method==='GET'&&url.pathname==='/api/workspace/chat'){
         readIntent(req);if(!chat)fail(503,'CHAT_UNAVAILABLE','Cầu nối hội thoại chưa sẵn sàng.');
@@ -239,7 +244,7 @@ export function createWorkspaceApi({root,stateFile=path.join(os.homedir(),'.loca
           const record={id:data.requestId,sessionId:session.source.sessionId,action:data.action,value:data.value,digest,state:'sending',createdAt:new Date().toISOString()};await journalAdmission(record);s.controlRequests[data.requestId]=record;return{existing:false,record};
         });
         if(reservation.existing){send(200,{accepted:reservation.record.state!=='unconfirmed',applied:reservation.record.state==='confirmed',replayed:true,settings:await settingsSnapshot(session)});return true;}
-        try{await requireReadiness(session,data,orca);const receipt=await orca.send({...data,message,conversationSource:session.source});if(receipt.accepted!==true)throw Error('SEND_UNCONFIRMED');await mutate(s=>{s.controlRequests[data.requestId].state='accepted';});send(200,{accepted:true,applied:false,settings:await settingsSnapshot(session)});}
+        try{await requireReadiness(session,data,orca);const receipt=await orca.send({...data,message,conversationSource:session.source,beforeDispatch:()=>requireReadiness(session,data,orca)});if(receipt.accepted!==true)throw Error('SEND_UNCONFIRMED');await mutate(s=>{s.controlRequests[data.requestId].state='accepted';});send(200,{accepted:true,applied:false,settings:await settingsSnapshot(session)});}
         catch(e){await mutate(s=>{s.controlRequests[data.requestId].state=e.notDispatched?'not_dispatched':'unconfirmed';});if(e.notDispatched)fail(409,'REQUEST_NOT_READY','Readiness thay đổi; chưa gửi thay đổi cấu hình.');fail(502,'CONTROL_UNCONFIRMED','Chưa xác nhận được yêu cầu cấu hình. Kiểm tra Orca, không tự gửi lại.');}return true;
       }
       if(req.method==='POST'&&url.pathname==='/api/workspace/chat/acknowledge'){
@@ -299,7 +304,7 @@ export function createWorkspaceApi({root,stateFile=path.join(os.homedir(),'.loca
               });
               if(reservation.existing)return{accepted:['accepted','running','completed'].includes(reservation.record.state),completed:reservation.record.state==='completed',id:data.requestId,chatId:session.id,sessionId:session.source.sessionId,message:'Đang đối chiếu tin nhắn đã gửi; không gửi lại.'};
             }
-            try{await requireReadiness(session,data,orca);const receipt=await orca.send({...data,conversationSource:session.source});if(receipt.accepted!==true)throw Error('SEND_UNCONFIRMED');
+            try{await requireReadiness(session,data,orca);const receipt=await orca.send({...data,conversationSource:session.source,beforeDispatch:()=>requireReadiness(session,data,orca)});if(receipt.accepted!==true)throw Error('SEND_UNCONFIRMED');
               // Transport return/file length is not a semantic end of delayed public logging.
               if(session)await mutate(s=>{const r=s.chatRequests[data.requestId];if(r.state==='sending'||r.state==='unconfirmed')r.state='accepted';r.nativeReceiptId=receipt.requestId||null;r.transportAcceptedAt=new Date().toISOString();if(receipt.delivery)r.delivery=receipt.delivery;});
               return{accepted:true,completed:false,requestId:receipt.requestId||null,id:data.requestId,...(session?{chatId:session.id,sessionId:session.source.sessionId}:{}),delivery:receipt.delivery||null,message:session?'Orca đã nhận input; chưa xác minh Codex đã nhận lượt.':'Orca đã nhận input. Chưa có xác nhận hoàn thành từ agent.'};

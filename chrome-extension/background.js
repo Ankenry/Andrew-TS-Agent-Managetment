@@ -517,6 +517,34 @@ async function requestDevTicketDetail(ticket) {
   return data;
 }
 
+const WORKSHIFT_URL = "https://helpdesk.avada.net/workshift";
+const pendingWorkshiftTabs = new Set();
+
+async function openWorkshiftCheckin() {
+  const tab = await chrome.tabs.create({ url: "about:blank" });
+  pendingWorkshiftTabs.add(tab.id);
+  setTimeout(() => pendingWorkshiftTabs.delete(tab.id), 30_000);
+  try {
+    await chrome.tabs.update(tab.id, { url: WORKSHIFT_URL });
+  } catch (error) {
+    pendingWorkshiftTabs.delete(tab.id);
+    throw error;
+  }
+}
+
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (!pendingWorkshiftTabs.has(tabId)) return;
+  if (change.url && change.url !== "about:blank" && change.url !== WORKSHIFT_URL) {
+    pendingWorkshiftTabs.delete(tabId);
+    return;
+  }
+  if (change.status !== "complete" || tab.url !== WORKSHIFT_URL) return;
+  pendingWorkshiftTabs.delete(tabId);
+  chrome.scripting.executeScript({ target: { tabId }, files: ["workshift-checkin.js"] })
+    .then(() => chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.TsWorkshiftCheckin?.openDialog() }))
+    .catch(() => {}); // The native Workshift page remains usable if the tab navigated.
+});
+
 function startAiLogin() {
   if (aiLoginTabId) {
     chrome.tabs.update(aiLoginTabId, { active: true }).catch(() => { aiLoginTabId = null; });
@@ -1563,6 +1591,12 @@ async function handleMessage(message, sender = {}) {
     return { ok: true, settings: await mcpV2SettingsRequest(message.action, { enabled: message.enabled, revision: message.revision }) };
   }
   switch (message?.type) {
+    case "open-workshift-checkin":
+      if (sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) {
+        throw new Error("Hãy mở Check-in từ widget TS Management.");
+      }
+      await openWorkshiftCheckin();
+      return { ok: true };
     case "helpdesk-usage":
       recordExtensionHelpdeskUsage("chrome-extension-widget", String(message.flow || "unknown"), "GET", String(message.path || ""), Number(message.status) || 0);
       return { ok: true };

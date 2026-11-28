@@ -35,6 +35,9 @@ import * as dfuCheck from "./dfu-accessibility-check.mjs";
 import { getHelpdeskCommentAuthor } from "./helpdesk-comment-author.mjs";
 import { featureFollowSummary, parseScanOutput, readFeatureFollowState, FEATURE_TS_STATUS } from "./feature-section.mjs";
 import { recordHelpdeskUsage, usageCaller } from "./helpdesk-usage.mjs";
+import { createStore as createTicketAnalysticStore } from './ticket-analystic/store.mjs';
+import { createSource as createTicketAnalysticSource } from './ticket-analystic/source.mjs';
+import { createApi as createTicketAnalysticApi } from './ticket-analystic/api.mjs';
 // Plain browser script shared with the extension; it registers globalThis.AutomaticReviewHistory.
 import "../chrome-extension/automatic-history.js";
 // Same convention: registers globalThis.CheckingTicket (views for the "Checking ticket" section).
@@ -1139,6 +1142,27 @@ const checking = CheckingTicket.reader(traceWebJson);
 // Dedicated read/discussion API; never use the generic review dispatcher or GET /chats merge.
 const hanAutoTickets = createAutoTicketReader({ root: ROOT, get: async (path, options) => apiRequest(path, await getApiKey(), { method: "GET", signal: options.signal }) });
 const hanAssessments = createAssessmentStore({ pool: getPool() });
+// Separate feature, no startup DDL/sync/schedule; GET reads only its own additive tables.
+const ticketAnalysticStore = createTicketAnalysticStore({ pool: getPool() });
+const ticketAnalystic = createTicketAnalysticApi({
+  store: ticketAnalysticStore,
+  source: { get: async (path, options) => createTicketAnalysticSource({ key: await getApiKey(), store:ticketAnalysticStore }).get(path, options) },
+  authorize: ticketAnalysticAuthorization,
+  readBody: req => readBody(req),
+  writesEnabled: process.env.TICKET_ANALYSTIC_WRITES === 'on',
+});
+function ticketAnalysticAuthorization(req) {
+  const port = defaultPort();
+  const localOrigins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`, `http://andrewtsmanagement.com:${port}`];
+  const origins = [...localOrigins, ...lanAddresses().map(x => `http://${x.address}:${port}`), ...(MDNS_NAME ? [`http://${MDNS_NAME}:${port}`] : []), PUBLIC_URL, tailscale.url].filter(Boolean);
+  const pinVerified = Boolean(ACCESS_PIN && req.headers['x-ts-web-key'] === ACCESS_PIN);
+  const who = whoisCache.get(tailnetAddress(req.socket.remoteAddress));
+  const principal = TAILNET_USERS_SETTING !== '*' && who && Date.now() - who.at < 5 * 60_000 ? who.login : null;
+  return assessmentActor({method:req.method, socket:req.socket, headers:{...req.headers, 'x-han-assessment-request':req.headers['x-ticket-analystic-request']}}, {
+    root:ROOT, allowedOrigins:origins, localOrigins, extensionOrigins:[], accessAllowed:true,
+    writesEnabled:process.env.TICKET_ANALYSTIC_WRITES === 'on', pinConfigured:Boolean(ACCESS_PIN), pinVerified, verifiedPrincipal:principal,
+  });
+}
 async function evaluationAuthorization(req) {
   const port = defaultPort();
   const localOrigins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`, `http://andrewtsmanagement.com:${port}`];
@@ -1200,6 +1224,10 @@ async function handleApi(req, res, url, { mcpSettingsOptions = {} } = {}) {
   const speechRoute = parts[0] === "speech";
   const loopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(String(req.socket.remoteAddress || ""));
   if (!authorized(req, url) && !(speechRoute && loopback)) throw new HttpError(401, ACCESS_PIN ? "Access key required." : "Unauthorized.");
+  if (parts[0] === 'ticket-analystic') {
+    const result = await ticketAnalystic.handle(req, url);
+    return json(res, result?.status || 404, result?.body || {ok:false,error:{code:'NOT_FOUND'}});
+  }
   if (parts.join('/') === 'mcp-v2/settings') {
     const result = await settingsAction(req.method, req.method === 'PUT' ? await readBody(req) : undefined, mcpSettingsOptions);
     return json(res, result.status, result.body);
@@ -1534,6 +1562,8 @@ export function createTsManagementWeb({ log = console.log, mcpSettingsOptions = 
       for (const item of lanAddresses()) log(`[ts-web]   LAN: http://${item.address}:${port}  (${item.name})`);
       if (PUBLIC_URL) log(`[ts-web]   Domain: ${PUBLIC_URL}  (needs a hosts/DNS record)`);
       if (ACCESS_PIN) log("[ts-web] access key required (TS_WEB_PIN).");
+      // Read-only config watch while OFF. Source work requires explicit persisted collector intent.
+      await ticketAnalystic.start().catch(() => log('[ts-web] Ticket Analystic collector lifecycle unavailable; no source work started.'));
       startSchedulers();
       void relayWebhookEvents();
       void ensureAllLocalServices();
@@ -1546,6 +1576,7 @@ export function createTsManagementWeb({ log = console.log, mcpSettingsOptions = 
       }
     },
     async stop() {
+      await ticketAnalystic.stop();
       for (const timer of scanTimers) clearInterval(timer);
       webhookAbort?.abort();
       mdnsResponder?.stop();

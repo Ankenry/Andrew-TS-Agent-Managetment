@@ -1,0 +1,194 @@
+{
+  "contract": "Codex0.169.0/0.169.1 pinned serde field layout; synthetic values, not a live source capture",
+  "records": [
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "event_msg",
+      "payload": {
+        "type": "task_started",
+        "turn_id": "00000000-0000-4000-8000-00000000000a"
+      }
+    },
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "response_item",
+      "payload": {
+        "type": "message",
+        "id": "msg_00000000-0000-7000-8000-000000000001",
+        "role": "developer",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "Synthetic developer initial context"
+          }
+        ],
+        "internal_chat_message_metadata_passthrough": {
+          "turn_id": "00000000-0000-4000-8000-00000000000a",
+          "create_time": 1794960000.0,
+          "content_item_kinds": [
+            "synthetic.context"
+          ],
+          "content_item_metadata": [
+            {
+              "provenance": {
+                "type": "developer_instructions",
+                "from_additional_requirements": false
+              }
+            }
+          ]
+        }
+      },
+      "metadata": {
+        "history_sequence": 1,
+        "client_authored": false
+      }
+    },
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "response_item",
+      "payload": {
+        "type": "message",
+        "id": "msg_00000000-0000-7000-8000-000000000002",
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "Synthetic user initial context"
+          }
+        ],
+        "internal_chat_message_metadata_passthrough": {
+          "turn_id": "00000000-0000-4000-8000-00000000000a",
+          "create_time": 1794960000.0,
+          "content_item_kinds": [
+            "synthetic.context"
+          ],
+          "content_item_metadata": [
+            {
+              "provenance": {
+                "type": "harness",
+                "hook": false
+              }
+            }
+          ]
+        }
+      },
+      "metadata": {
+        "history_sequence": 2,
+        "client_authored": false
+      }
+    },
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "world_state",
+      "payload": {
+        "type": "full"
+      }
+    },
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "turn_context",
+      "payload": {
+        "turn_id": "00000000-0000-4000-8000-00000000000a"
+      }
+    },
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "response_item",
+      "payload": {
+        "type": "message",
+        "id": "msg_input_00000000-0000-4000-8000-000000000003",
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "Synthetic admitted user 03"
+          }
+        ],
+        "internal_chat_message_metadata_passthrough": {
+          "turn_id": "00000000-0000-4000-8000-00000000000a",
+          "create_time": 1794960000.0,
+          "content_item_kinds": [
+            "user"
+          ],
+          "content_item_metadata": [
+            {
+              "provenance": {
+                "type": "user"
+              }
+            }
+          ]
+        }
+      },
+      "metadata": {
+        "history_sequence": 3,
+        "client_authored": false,
+        "user_input_order": 1
+      }
+    },
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "event_msg",
+      "payload": {
+        "type": "task_complete",
+        "turn_id": "00000000-0000-4000-8000-00000000000a"
+      }
+    },
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "event_msg",
+      "payload": {
+        "type": "task_started",
+        "turn_id": "00000000-0000-4000-8000-00000000000b"
+      }
+    },
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "turn_context",
+      "payload": {
+        "turn_id": "00000000-0000-4000-8000-00000000000b"
+      }
+    },
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "response_item",
+      "payload": {
+        "type": "message",
+        "id": "msg_input_00000000-0000-4000-8000-000000000004",
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "Synthetic admitted user 04"
+          }
+        ],
+        "internal_chat_message_metadata_passthrough": {
+          "turn_id": "00000000-0000-4000-8000-00000000000b",
+          "create_time": 1794960000.0,
+          "content_item_kinds": [
+            "user"
+          ],
+          "content_item_metadata": [
+            {
+              "provenance": {
+                "type": "user"
+              }
+            }
+          ]
+        }
+      },
+      "metadata": {
+        "history_sequence": 3,
+        "client_authored": false,
+        "user_input_order": 1
+      }
+    },
+    {
+      "timestamp": "2026-11-18T00:00:00.000Z",
+      "type": "event_msg",
+      "payload": {
+        "type": "task_complete",
+        "turn_id": "00000000-0000-4000-8000-00000000000b"
+      }
+    }
+  ]
+}

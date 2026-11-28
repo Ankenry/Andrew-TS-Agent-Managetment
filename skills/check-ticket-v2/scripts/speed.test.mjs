@@ -85,6 +85,7 @@ test('runCodex: stopWhen ends the run as soon as the findings file parses; schem
     assert.equal(run.threadId, 't1', 'events produced before the stop are kept'); assert.equal(run.usage, null, 'no turn.completed: the run was cut');
     assert.ok(existsSync(join(jobDir, 'investigate-events.jsonl')));
     const argv = JSON.parse(readFileSync(join(jobDir, 'argv.json'), 'utf8'));
+    assert.ok(argv.includes('model_provider="openai"'), 'investigator selects the built-in provider instead of inheriting a custom API proxy');
     assert.ok(!argv.includes('--output-schema'), 'no schema for the investigator'); assert.ok(argv.includes('--output-last-message'));
     assert.ok(argv.includes('model_reasoning_effort="medium"'), 'reasoning override passed as -c');
     assert.ok(!existsSync(join(jobDir, 'investigate-schema.json')));
@@ -93,6 +94,7 @@ test('runCodex: stopWhen ends the run as soon as the findings file parses; schem
     const timed = await runCodex({ root: dir, jobDir, label: 'write', prompt: 'x', schema: { type: 'object' }, deadline: Date.now() + 2000, signal: null });
     assert.equal(timed.stopped, false); assert.ok(timed.failure, 'the timeout is still a failure');
     const argv2 = JSON.parse(readFileSync(join(jobDir, 'argv.json'), 'utf8'));
+    assert.ok(argv2.includes('model_provider="openai"'), 'schema-based phases use the same built-in provider');
     assert.ok(argv2.includes('--output-schema') && !argv2.some(arg => arg.includes('model_reasoning_effort')));
   } finally { if (previous === undefined) delete process.env.CODEX_BIN; else process.env.CODEX_BIN = previous; }
 });

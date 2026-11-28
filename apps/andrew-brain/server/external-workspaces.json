@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "workspaces": [
+    {
+      "repoId": "6bb478f2-3725-45e9-95d5-c9cdf070c1ed",
+      "id": "6bb478f2-3725-45e9-95d5-c9cdf070c1ed::/home/avada/orca/workspaces/AI Gen Video/Khởi-nghiệp",
+      "instanceId": "da6fb855-729e-4da9-a963-c60ef75ff1d2",
+      "path": "/home/avada/orca/workspaces/AI Gen Video/Khởi-nghiệp",
+      "projectName": "AI Gen Video",
+      "name": "Khởi nghiệp",
+      "engine": "antigravity",
+      "terminalHandle": "term_0bad0926-9af5-494f-b13e-52e4b3789fc0",
+      "incarnationId": "657db054-9372-4615-bc2e-ce1facf4dd7b"
+    }
+  ]
+}

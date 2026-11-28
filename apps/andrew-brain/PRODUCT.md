@@ -39,6 +39,7 @@ Giữ ghi chú Markdown trong brain cá nhân làm nguồn gốc. Người dùng
 - Chat qua Orca chỉ gửi khi người dùng chọn agent và submit. Bind đúng terminal/process/workspace/native Codex session; không tạo agent hay tự gửi prompt. Đọc lịch sử và stream message công khai của đúng phiên đó; không đưa raw reasoning, system/developer messages hoặc tool logs vào UI. Hiển thị hoạt động thực và thời gian đang xử lý; input acceptance khác với hoàn thành. Kết nối lại không gửi lại; app chỉ lưu request hashes/IDs/status chống trùng, transcript vẫn thuộc Codex.
 
 - Dùng brain cá nhân hiện có; connector chỉ đọc ở giai đoạn đầu.
+- 28/11/2026 (lệnh Đại tá triển khai second brain): được tạo note MỚI trong `00-inbox` qua Ghi nhanh (create-only, không sửa/xóa/ghi đè); trợ lý theo nguồn dùng agent Workspace đang chạy (bản nháp có nguồn, người dùng tự bấm Gửi), chưa có provider API riêng.
 - Notes/list, tìm kiếm và đọc nội dung; chọn nguồn để chuẩn bị trao đổi với trợ lý.
 - Trợ lý ảo là mục tiêu sản phẩm; câu trả lời phải phân biệt nội dung có nguồn, suy luận và phần chưa biết.
 - Provider chưa kết nối phải có trạng thái rõ. Không tạo câu trả lời giả hoặc tự ghi rằng người dùng đã chọn demo/UI-first.

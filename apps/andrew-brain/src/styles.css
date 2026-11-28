@@ -4,3 +4,17 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 .source-heading h3:focus{outline:2px solid var(--focus);outline-offset:6px;border-radius:2px}
+
+/* Second brain capture, tag filter, backlinks (28/11/2026) */
+.section-heading .capture-toggle{margin-left:auto;align-self:flex-start;display:inline-flex;align-items:center;gap:5px}
+.capture-form{display:grid;gap:8px;margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--raised)}
+.capture-form label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.capture-form input,.capture-form textarea{width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+.capture-form textarea{min-height:84px;resize:vertical}
+.capture-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.capture-actions span{flex:1 1 180px;font-size:11px;color:var(--muted)}
+.capture-actions button{border:1px solid var(--line);border-radius:6px;padding:6px 12px;background:transparent;color:var(--text)}
+.capture-actions button[type=submit]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.tag-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0 2px;color:var(--muted)}
+.tag-row .filter span{opacity:.7;margin-left:2px}
+.linked-notes button small{color:var(--muted);font-size:11px}

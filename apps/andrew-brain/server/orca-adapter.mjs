@@ -7,13 +7,17 @@ import {fileURLToPath} from 'node:url';
 import {resolveCodexConversation,validateCodexConversation} from './codex-conversation.mjs';
 import {inspectCodexSettings} from './codex-controls.mjs';
 import {createOrcaRuntimeResolver} from './orca-runtime.mjs';
+import {probeCodexVersion} from './codex-version.mjs';
+import {projectNativeInput,projectInputOwner,nativeObservation} from './native-input-proof.mjs';
+import {createInputStatusContextReader} from './codex-input-metadata.mjs';
 import {receiptMetadata,readReceiptMetadata,readHistoricalStatusReceipt,readHistoricalRequestReceipt} from './receipt-observation.mjs';
 import {createAgentActivity} from './agent-activity.mjs';
 import {observeResumedStatus,verifyRecoverySource} from './legacy-status-observation.mjs';
 const run=promisify(execFile);
 const fallback=path.join(os.homedir(),'.config/orca/linux-orca-cli-shim/orca');
 
-export function createOrcaAdapter(root,{worktreeId=null,cli=fallback}={}){
+export function createOrcaAdapter(root,{worktreeId=null,cli=fallback,readInputStatusContext=null,inputOwnerProvider=null}={}){
+  const inputStatusContext=readInputStatusContext||createInputStatusContextReader({root});
   let activityClient,activityIdentity;
   const resolveRuntime=createOrcaRuntimeResolver({shim:cli});
   async function activityRuntime(){
@@ -48,24 +52,43 @@ export function createOrcaAdapter(root,{worktreeId=null,cli=fallback}={}){
     }catch{return{available:false,items:[],message:'Chưa kết nối được Orca. Mở Orca rồi tải lại danh sách agent.'};}
   }
   async function inspectReadiness(binding,source){
+    const requestId=typeof binding.requestId==='string'?binding.requestId:null;
     binding={agentId:binding.agentId,incarnationId:binding.incarnationId,worktreeId:binding.worktreeId};
-    const deny=reason=>({ready:false,reason,observedAt:new Date().toISOString()});
+    const deny=reason=>({schemaValid:false,reason,observedAt:new Date().toISOString()});
     if(!source||source.root!==root||!source.sessionId)return deny('source_missing');
     const current=await list(),target=current.items.find(t=>t.id===binding.agentId&&t.incarnationId===binding.incarnationId&&t.worktreeId===binding.worktreeId&&t.writable&&t.engine==='codex');
     if(!target)return deny('binding_changed');
     const c=await activityRuntime();
     const verify=()=>verifyRecoverySource({source,validateSource:()=>validateCodexConversation(source),readForegroundPid:async()=>{const r=await c.call('terminal.inspectProcess',{terminal:binding.agentId,expectedIncarnationId:binding.incarnationId,scanChildProcesses:false},{timeoutMs:2500});return r.ok===true?r.result?.process?.foregroundProcessEvidence?.fence?.process?.pid:null;},readChildPids:async pid=>(await fs.readFile(`/proc/${pid}/task/${pid}/children`,'utf8')).trim().split(/\s+/).filter(Boolean).map(Number)});
-    try{if(!await verify())return deny('foreground_changed');const r=await c.call('terminal.agentStatus',{terminal:binding.agentId,expectedIncarnationId:binding.incarnationId},{timeoutMs:2500}),status=r.result?.agentStatus,observedAt=new Date().toISOString();
-      if(r.ok!==true||status?.handle!==binding.agentId||status.isRunningAgent!==true||status.status!=='idle')return deny('native_not_positive_idle');
-      const fresh=await list();if(!fresh.items.some(t=>t.id===binding.agentId&&t.incarnationId===binding.incarnationId&&t.worktreeId===binding.worktreeId&&t.writable)||!await verify())return deny('binding_changed');
-      return{ready:true,...binding,sessionId:source.sessionId,observedAt,source:'Fresh public source + native foreground identity + Orca-reported idle',inputPolicy:'No simultaneous native typing; CLI text+Enter has no atomic empty-composer guard',nativeAtomicInputFence:false};
-    }catch{return deny('native_readiness_unavailable');}
+    try{
+      if(!await verify())return deny('foreground_changed');
+      const version=await probeCodexVersion(source),runtime=await resolveRuntime(),orcaVersion=await runtime.readOrcaCliVersion();
+      const r=await c.call('terminal.agentStatus',{terminal:binding.agentId,expectedIncarnationId:binding.incarnationId},{timeoutMs:2500});
+      const observation=nativeObservation(r.ok===true?r.result?.agentStatus:null,binding,new Date().toISOString());
+      if(!observation.schemaValid||!observation.isRunningAgent)return deny('native_presence_unknown');
+      if(![null,'idle'].includes(observation.reportedStatus))return{...observation,...binding,sessionId:source.sessionId,bindingVerified:true,processVerified:true};
+      // Default private reader resolves the exact selected row/profile; never
+      // trust a displayed title, prompt preview or HTTP-provided field value.
+      const statusContext=await inputStatusContext({binding,source});
+      if(statusContext?.supported===false)return deny(statusContext.reason||'input_metadata_unavailable');
+      // No transcript/stream fallback. Bounded rendered rows stay local to the projector.
+      const screen=await c.call('terminal.read',{terminal:binding.agentId,expectedIncarnationId:binding.incarnationId,screen:true,limit:12},{timeoutMs:2500});
+      const input=projectNativeInput(screen.ok===true?screen.result?.terminal:null,{binding,codexVersion:version.version,orcaVersion,observedAt:new Date().toISOString(),statusContext});
+      if(statusContext?.supported===true&&(typeof statusContext.validate!=='function'||!await statusContext.validate()))return deny('input_metadata_changed');
+      const fresh=await list();if(!fresh.items.some(t=>t.id===binding.agentId&&t.incarnationId===binding.incarnationId&&t.worktreeId===binding.worktreeId&&t.writable)||!await verify()||(await resolveRuntime()).identity!==runtime.identity)return deny('binding_changed');
+      const last=await c.call('terminal.agentStatus',{terminal:binding.agentId,expectedIncarnationId:binding.incarnationId},{timeoutMs:1500});
+      const finalObservation=nativeObservation(last.ok===true?last.result?.agentStatus:null,binding,new Date().toISOString());
+      const ownerSource={sessionId:source.sessionId,sourceIdentity:`${source.dev}:${source.ino}`};
+      const evidence=input.supported&&typeof inputOwnerProvider?.observe==='function'&&typeof inputOwnerProvider?.consume==='function'?await inputOwnerProvider.observe({...binding,...ownerSource,requestId}):null;
+      const inputOwner=projectInputOwner(evidence,{binding,source:ownerSource,requestId,observedAt:new Date().toISOString()});
+      return{...finalObservation,...binding,sessionId:source.sessionId,bindingVerified:true,processVerified:true,input,inputOwner,inputPolicy:'Fresh composite snapshots plus separately authorized one-shot input ownership; native typing remains non-atomic',nativeAtomicInputFence:false};
+    }catch{return deny('native_observation_unavailable');}
   }
-  async function input({agentId,incarnationId,worktreeId:expectedWorkspace,message,title,operation,source}){
+  async function input({agentId,incarnationId,worktreeId:expectedWorkspace,requestId,message,title,operation,source,beforeDispatch}){
     const current=await list();
     const target=current.items.find(a=>a.id===agentId&&a.incarnationId===incarnationId&&a.worktreeId===expectedWorkspace&&(!worktreeId||a.worktreeId===worktreeId)&&a.writable);
     if(!target)throw Object.assign(Error('AGENT_CHANGED'),{notDispatched:true});
-    if(operation!=='rename'){const ready=await inspectReadiness({agentId,incarnationId,worktreeId:expectedWorkspace},source);if(!ready.ready||Date.now()-Date.parse(ready.observedAt)>1500)throw Object.assign(Error('REQUEST_NOT_READY'),{notDispatched:true,reason:ready.reason||'stale_native_readiness'});}
+    if(operation!=='rename'&&typeof beforeDispatch!=='function')throw Object.assign(Error('REQUEST_NOT_READY'),{notDispatched:true,reason:'composite_revalidation_required'});
     // Read the installed CLI entry point; the CLI shim must still be valid.
     // The exported CLI main receives text in memory, never in OS argv.
     const shim=await fs.readFile(cli,'utf8');
@@ -73,6 +96,18 @@ export function createOrcaAdapter(root,{worktreeId=null,cli=fallback}={}){
     if(!launcher)throw Error('ORCA_INPUT_UNAVAILABLE');
     const entry=path.resolve(path.dirname(launcher),'../app.asar.unpacked/out/cli/index.js');
     const helper=fileURLToPath(new URL('./orca-input.mjs',import.meta.url));
+    if(operation!=='rename'){
+      const ready=await beforeDispatch();
+      if(ready?.ready!==true||ready.agentId!==agentId||ready.incarnationId!==incarnationId||ready.worktreeId!==expectedWorkspace||!source||source.root!==root||ready.sessionId!==source.sessionId||!await validateCodexConversation(source))throw Object.assign(Error('REQUEST_NOT_READY'),{notDispatched:true,reason:'dispatch_proof_changed'});
+      const proof=projectInputOwner(ready.inputOwner,{binding:{agentId,incarnationId,worktreeId:expectedWorkspace},source:{sessionId:source.sessionId,sourceIdentity:`${source.dev}:${source.ino}`},requestId,observedAt:new Date().toISOString()});
+      if(!proof.supported||typeof inputOwnerProvider?.consume!=='function')throw Object.assign(Error('REQUEST_NOT_READY'),{notDispatched:true,reason:proof.reason||'input_owner_consume_unavailable'});
+      // The approved provider must atomically consume this exact request/scope
+      // across app processes. There is no default provider or HTTP approval path.
+      let consumed;try{consumed=await inputOwnerProvider.consume(proof);}catch{throw Object.assign(Error('REQUEST_NOT_READY'),{notDispatched:true,reason:'input_owner_confirmation_not_consumed'});}
+      if(consumed?.consumed!==true||consumed.confirmationId!==proof.confirmationId||consumed.requestId!==requestId)throw Object.assign(Error('REQUEST_NOT_READY'),{notDispatched:true,reason:'input_owner_confirmation_not_consumed'});
+      const fresh=at=>Number.isFinite(Date.parse(at))&&Date.now()>=Date.parse(at)&&Date.now()-Date.parse(at)<=1500;
+      if(!fresh(ready.observedAt)||!fresh(ready.input?.observedAt)||Date.parse(proof.expiresAt)<=Date.now()||!await validateCodexConversation(source))throw Object.assign(Error('REQUEST_NOT_READY'),{notDispatched:true,reason:'readiness_changed_after_owner_consume'});
+    }
     const response=await new Promise((resolve,reject)=>{
       const child=execFile('/usr/bin/node',[helper,entry],{cwd:root,timeout:20000,maxBuffer:1024*1024},
         (error,stdout)=>error?reject(Error('SEND_UNCONFIRMED')):resolve(stdout));
@@ -111,5 +146,8 @@ export function createOrcaAdapter(root,{worktreeId=null,cli=fallback}={}){
       readActivity:async()=>{const r=await c.call('terminal.agentStatus',{terminal:binding.agentId,expectedIncarnationId:binding.incarnationId},{timeoutMs:2500});return r.ok===true?r.result?.agentStatus:null;}
     });
   }
-  return{list,activity:()=>activity.read(),closeActivity:()=>activity.close(),observeDelivery,observeLegacyStatus,inspectReadiness,observeRequestRecovery:(record,binding,source)=>observeLegacyStatus(record,binding,source,true),send:data=>input({agentId:data.agentId,incarnationId:data.incarnationId,worktreeId:data.worktreeId,message:data.message,source:data.conversationSource}),rename:data=>input({agentId:data.agentId,incarnationId:data.incarnationId,worktreeId:data.worktreeId,title:data.title,operation:'rename'}),prepareConversation,inspectSettings:inspectCodexSettings};
+  return{list,activity:()=>activity.read(),closeActivity:()=>activity.close(),observeDelivery,observeLegacyStatus,inspectReadiness,observeRequestRecovery:(record,binding,source)=>observeLegacyStatus(record,binding,source,true),send:data=>input({agentId:data.agentId,incarnationId:data.incarnationId,worktreeId:data.worktreeId,requestId:data.requestId,message:data.message,source:data.conversationSource,beforeDispatch:data.beforeDispatch}),rename:data=>input({agentId:data.agentId,incarnationId:data.incarnationId,worktreeId:data.worktreeId,title:data.title,operation:'rename'}),prepareConversation,inspectSettings:inspectCodexSettings};
 }
+
+// External Antigravity uses a separate metadata/navigation-only boundary.
+export {createExternalAgentAdapter} from './external-agent.mjs';

@@ -6,7 +6,7 @@ export function normalizedActivity(reply,agent){
   if(!reply || reply.handle!==agent.id)return 'unknown';
   if(reply.isRunningAgent!==true)return reply.isRunningAgent===false?'offline':'unknown';
   // These are API values, never parsed from terminal titles/output or request receipts.
-  const statuses={working:'working',idle:'idle',permission:'permission',waiting:'waiting',failed:'failed',failure:'failed',done:'idle',completed:'idle',unknown:'unknown'};
+  const statuses={working:'working',idle:'idle',interrupted:'interrupted',permission:'permission',waiting:'waiting',failed:'failed',failure:'failed',done:'idle',completed:'idle',unknown:'unknown'};
   return Object.hasOwn(statuses,reply.status)?statuses[reply.status]:'unknown';
 }
 export function createAgentActivity({root,worktreeId,readTerminals,readStatus,now=Date.now,policy=ACTIVITY_POLICY}){

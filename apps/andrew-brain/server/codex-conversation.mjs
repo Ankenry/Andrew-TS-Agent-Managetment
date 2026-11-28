@@ -7,6 +7,7 @@ import os from 'node:os';
 import {EventEmitter} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {permissionId,permissionFingerprint} from './codex-controls.mjs';
+import {readPublicRest} from './public-rest.mjs';
 
 const UUID=/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
 const FILE=new RegExp('^rollout-.+-('+UUID.source+')\\.jsonl$','i');
@@ -62,7 +63,7 @@ export class PublicConversation extends EventEmitter{
  }
  async initialize(){
   const meta=await header(this.source.filename);if(meta.id!==this.source.sessionId||await fs.realpath(meta.cwd)!==this.source.root)throw Error('CODEX_SOURCE_UNAVAILABLE');
-  this.file=await fs.open(this.source.filename,constants.O_RDONLY|constants.O_NOFOLLOW);try{const stat=await this.file.stat();this.ino=stat.ino;this.dev=stat.dev;this.offset=Math.max(0,stat.size-this.maxHistoryBytes);this.lineStart=this.offset;this.skipFirst=this.offset>0;this.historyTruncated=this.skipFirst;await this.readAvailable();this.refreshedAt=Date.now();return this;}catch(e){await this.file.close();this.file=null;throw e;}
+  this.file=await fs.open(this.source.filename,constants.O_RDONLY|constants.O_NOFOLLOW);try{const stat=await this.file.stat();this.ino=stat.ino;this.dev=stat.dev;this.offset=Math.max(0,stat.size-this.maxHistoryBytes);this.lineStart=this.offset;this.skipFirst=this.offset>0;this.historyTruncated=this.skipFirst;await this.readAvailable();await this.readRest();this.refreshedAt=Date.now();return this;}catch(e){await this.file.close();this.file=null;throw e;}
  }
  snapshot(){return{id:this.id,sessionId:this.source.sessionId,messages:this.messages,status:this.status,usage:this.usage||null,sequence:this.sequence,historyTruncated:this.historyTruncated};}
  setUsage(usage){this.usage=usage;this.publish('usage',{usage});}
@@ -113,12 +114,13 @@ export class PublicConversation extends EventEmitter{
    if(this.carry.length>4*1024*1024)throw Error('CODEX_RECORD_TOO_LARGE');
   }
  }
+ async readRest(){const next=await readPublicRest(this.source,this.restCheckpoint);this.restCheckpoint=next.checkpoint;this.publicRest=next.proof;}
  async refresh(){
   if(this.refreshFlight)return this.refreshFlight;
   if(this.closed){this.refreshedAt=null;return;}
   this.refreshFlight=(async()=>{this.reading=true;try{
-    const beforeOffset=this.offset;await this.readAvailable();if(!await validateCodexConversation(this.source))throw Error('CODEX_SOURCE_CHANGED');this.refreshedAt=Date.now();if(this.needsRequestScan||this.scanAwaitingBytes&&this.offset>beforeOffset)this.onChange?.(this,{type:'requests-scan'});
-   }catch{this.refreshedAt=null;this.setStatus({state:'disconnected',activity:'source_changed'});this.stop();}
+    const beforeOffset=this.offset;await this.readAvailable();await this.readRest();if(!await validateCodexConversation(this.source))throw Error('CODEX_SOURCE_CHANGED');this.refreshedAt=Date.now();if(this.needsRequestScan||this.scanAwaitingBytes&&this.offset>beforeOffset)this.onChange?.(this,{type:'requests-scan'});
+   }catch{this.publicRest={rest:false,reason:'public_source_unavailable'};this.refreshedAt=null;this.setStatus({state:'disconnected',activity:'source_changed'});this.stop();}
    finally{this.reading=false;this.refreshFlight=null;}
   })();return this.refreshFlight;
  }

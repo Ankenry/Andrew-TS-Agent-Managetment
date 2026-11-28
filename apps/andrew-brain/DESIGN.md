@@ -417,3 +417,11 @@ Reference tTp3ATeIRcWJ authorizes removing the two permanent chat/connection hea
 
 ### Color authority — 16 November 2026
 User reference ggw3sKxfi8J2 supersedes the former green/amber palette only. Canvas/reader #111315, rails #1a1a1a, raised #252728, selection #2c2e2f, working text #d4d4d4/#b0b0b0, cyan accent #63b3df and focus #6dc7ff. Semantic success/warning/error remain green/gold/red with their existing labels. Historical captures retain the previous colors; current frontmatter is color authority. Layout, typography, geometry, icon shapes, motion, breakpoints and behavior are locked and unchanged.
+
+
+### Navigation layout authority — 25 November 2026
+User reference pEOg1miSTu2x replaces the header agent strip with the chosen parent folder’s child workspaces, and limits the left rail to parent folders/projects. Keep the existing gray/cyan world, five regions, composer and source/binding guards. Parent browsing is presentation-only; explicit permitted child selection changes scope. Agent selection remains in the composer; a child-to-agent dropdown is deferred. Existing agent/session data and backend controls are retained. Narrow headers scroll to the active child, and foreign children disclose metadata without acquiring content/action authority.
+
+
+### Workspace agent dropdown — 25 November 2026
+The user reference ZjrkJuDeie7k adds a compact agent listbox trigger immediately beneath each permitted child workspace name. It is a sibling control, never nested in the workspace/remove buttons. Keep the parent rail and gray/cyan world. Metadata-only children cannot fetch agents; opening a menu is read-only, and explicit option choice alone transfers to the verified workspace/agent. Composer selection and scoped drafts stay in sync. Accessible portal menus stay within the viewport, report unknown/loading/empty/offline/stale/error honestly, and never infer idle or native send permission.

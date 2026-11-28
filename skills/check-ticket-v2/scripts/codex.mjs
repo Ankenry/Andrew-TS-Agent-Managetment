@@ -87,6 +87,8 @@ export async function runCodex({ root, jobDir, label, prompt, schema = null, dea
   const seconds = Math.max(1, Math.floor((deadline - Date.now()) / 1000));
   const args = ['--signal=TERM', '--kill-after=2s', `${seconds}s`, process.env.CODEX_BIN || 'codex',
     'exec', '--json', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'read-only',
+    // Select Codex's built-in provider, not a user-configured API proxy.
+    '-c', 'model_provider="openai"',
     '-c', 'approval_policy="never"', '-c', 'project_doc_max_bytes=0', '-c', 'tools.web_search=false',
     '-c', 'mcp_servers.playwright.enabled=false',
     ...(serverEnv ? mcpOverrides(serverEnv) : []),

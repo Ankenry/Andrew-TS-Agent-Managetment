@@ -1,5 +1,13 @@
 # CHECK-TICKET-AUTO — tự động check ticket mới và ticket được gán cho Andrew
 
+## Codex local — 24/11/2026
+
+`skills/check-ticket-v2/scripts/codex.mjs` truyền trực tiếp `-c 'model_provider="openai"'` cho mọi lượt `codex exec` (điều tra, nhắc nộp findings, viết): chọn provider OpenAI tích hợp của Codex CLI, dùng đăng nhập ChatGPT hiện có. Tên phân biệt hoa/thường; provider tùy chỉnh `OpenAI` trong cấu hình người dùng trỏ tới XingchiAPI và không còn được kế thừa bởi pipeline. Cấu hình provider của các workspace khác không đổi.
+
+Không dùng riêng `CODEX_HOME`, trạng thái đăng nhập hay `.codex/config.toml` của project làm bằng chứng route thực tế: probe của Codex CLI 0.172.0 với môi trường notifier vẫn gọi XingchiAPI khi chỉ đổi project config. Kiểm chứng bằng một lượt `runCodex` vô hại, có output schema, dùng môi trường notifier và không override provider từ bên ngoài. Sau khi sửa module phải nạp lại riêng notifier khi idle, giữ `--watch --resume-session`, state/queue/dedup; không restart web. Không tự reset/retry job đã hết lượt. Case dẫn tới sửa: `AIR-261124-4FXBYK` thất bại ba lần do endpoint XingchiAPI trả HTTP 503, job giữ `needs_attention`.
+
+Đã kích hoạt **24/11/2026 17:56:31 (+07)**: notifier `5496` → `191381` bằng native-host reconnect sau khi idle, giữ `--watch --resume-session`; web `4740` không restart. Health xác nhận workflow bật và đã khởi động; subprocess của job tự động kế tiếp có override `model_provider="openai"`. Giữ đủ 601 jobs, các command IDs và report/comment đã lưu. 14 tests pass; probe đúng `runCodex` và môi trường notifier trả `CODEX_LOCAL_OK`, không gọi tool, không có lỗi. Không chạy lại thủ công ticket cũ. Snapshot/probe/readback: `runtime/codex-local-fix/20261124T104825Z/activation.final.json` và các artifact cùng thư mục.
+
 ## Reader cấu hình dùng chung — 29/10/2026 (candidate)
 
 Worker điều tra dùng chung reader với CLI/check tay: engine hiện tại gọi `shop_settings`, MCP ON gọi gateway `ts_shop_settings`. Đã bổ sung Wishlist CRM Public Admin Bearer + Quick Login cô lập chỉ xác thực; chỉ GET endpoint đã audit, nguồn/key/giá trị/giờ đọc và lỗi truy cập cụ thể. Chi tiết tại [reader flow](shop-config-reader%20(doc%20cau%20hinh%20shop%20qua%20DevZone%20va%20CRM).md). Không sửa controller, queue, cursor, ACK, dedup hoặc quyền đăng; không restart notifier trong nhiệm vụ này. Module/tool subprocess mới có thể nạp code mới, chưa xác nhận service lâu sống đã nạp prompt/verifier mới. Activation cần duyệt riêng và đối chiếu state như kế hoạch trong flow.

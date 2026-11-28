@@ -870,7 +870,37 @@
     const management = document.createElement("button"); management.className = "refresh"; management.type = "button"; management.textContent = "Ticket Management";
     management.addEventListener("click", () => showScreen("ticket-management"));
     const refresh = document.createElement("button"); refresh.className = "refresh"; refresh.dataset.action = "refresh-tickets"; refresh.type = "button"; refresh.textContent = "Refresh"; refresh.addEventListener("click", loadTickets);
-    controls.append(webLink, management, refresh); summary.append(count, controls);
+    const checkIn = document.createElement("button");
+    checkIn.type = "button";
+    checkIn.className = "refresh";
+    checkIn.textContent = "Check-in";
+    checkIn.title = "Mở hộp xác nhận Check-in của ca trên Helpdesk";
+    checkIn.addEventListener("click", async (event) => {
+      if (!event.isTrusted || checkIn.disabled) return;
+      checkIn.disabled = true;
+      try {
+        const shortcut = globalThis.TsWorkshiftCheckin;
+        if (shortcut?.isWorkshiftPage()) {
+          // Already on Workshift: click the featured shift's Check-in in this page, no new tab.
+          const messages = {
+            clicked: "Đã mở hộp xác nhận Check-in của Helpdesk, hãy xác nhận trên trang.",
+            dialog: "Hộp thoại của Helpdesk đang mở, hãy xử lý hộp thoại đó trước.",
+            disabled: "Nút Check-in của ca đang bị khóa trên Helpdesk.",
+            ambiguous: "Có nhiều nút Check-in của ca chính, hãy bấm trực tiếp trên Workshift.",
+            "not-found": "Không thấy nút Check-in trên thẻ ca (có thể đã check-in hoặc chưa tới giờ vào ca).",
+          };
+          const result = await shortcut.openDialog();
+          setHomeStatus(messages[result] || "Hãy bấm Check-in trực tiếp trên Workshift.", result !== "clicked");
+        } else {
+          await request({ type: "open-workshift-checkin" });
+        }
+      } catch (error) {
+        setHomeStatus(error.message, true);
+      } finally {
+        checkIn.disabled = false;
+      }
+    });
+    controls.append(checkIn, webLink, management, refresh); summary.append(count, controls);
     const status = document.createElement("p"); status.className = "status";
     const categories = document.createElement("div"); categories.className = "categories";
     GROUPS.forEach((group) => categories.append(createCategory(group, state.groups[group.key] || [])));

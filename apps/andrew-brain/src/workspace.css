@@ -206,6 +206,68 @@
 .wm-catalog-coverage summary{cursor:pointer;min-height:28px}
 .wm-catalog-coverage p{margin:7px 0}
 .wm-project-group>[hidden]{display:none}
+
+/* Parents stay in the rail; their existing workspace choices live in the header. */
+.management-shell{grid-template-rows:minmax(76px,auto) minmax(0,1fr)}
+.wm-parent-list{display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:0;padding:4px 0 14px}
+.wm-parent-project{display:flex;align-items:flex-start;gap:10px;min-height:54px;padding:11px 10px;width:100%;text-align:left;background:transparent;color:#c5c5c5;border-radius:6px}
+.wm-parent-project>svg{flex-shrink:0;margin-top:2px}
+.wm-parent-project>span{min-width:0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.wm-parent-project small{display:block;font-size:10px;color:#b0b0b0;margin-top:4px}
+.wm-parent-project:hover{background:#2a2d2e}
+.wm-parent-project.is-selected{background:#2c2e2f;color:#9cdcfe}
+.wm-workspace-bar{gap:14px;padding-top:9px;padding-bottom:9px;align-items:center}
+.wm-workspace-header-target{display:flex;align-items:center;gap:16px;flex:1;min-width:0}
+.wm-header-project{flex:0 0 142px;min-width:0}
+.wm-header-project strong{display:block;font-size:12px;line-height:1.5;font-weight:500;overflow-wrap:anywhere}
+.wm-header-project small{display:block;font-size:10px;line-height:1.5;color:#b0b0b0;margin-top:4px}
+.wm-workspace-strip{display:flex;align-items:flex-start;gap:9px;flex:1;min-width:0;overflow:auto;padding:4px;scrollbar-width:thin;scrollbar-color:#5a5d60 transparent}
+.wm-workspace-strip>.wm-workspace-row{flex:0 0 190px;align-items:stretch;position:relative}
+.wm-workspace-strip .wm-workspace-item{min-height:53px;border:1px solid #72777b;padding:8px 29px 8px 10px;background:#1f1f1f}
+.wm-workspace-strip .wm-workspace-item:hover{background:#2a2d2e}
+.wm-workspace-strip .wm-workspace-item.is-selected{border-color:#63b3df;background:#2c2e2f}
+.wm-workspace-strip .wm-workspace-item>span{font-size:11px;line-height:1.4}
+.wm-workspace-strip .wm-workspace-item small{font-size:9px;line-height:1.5;margin-top:4px}
+.wm-workspace-strip .wm-workspace-remove{position:absolute;right:3px;top:10px;min-height:28px;margin:0}
+.wm-workspace-strip>.wm-child-metadata{flex:0 0 190px;border:1px solid #72777b;border-radius:6px;background:#1f1f1f}
+.wm-child-metadata summary{min-height:51px;padding:8px 10px}
+.wm-child-metadata summary>span{font-size:11px;line-height:1.4}
+.wm-child-metadata summary small{font-size:9px;margin-top:4px}
+.wm-child-metadata[open]{flex-basis:290px}
+.wm-child-metadata>div{max-height:180px;overflow:auto;padding:10px}
+.wm-child-empty{font-size:12px;color:#b0b0b0;padding:12px 4px}
+.wm-workspace-strip>.wm-agent-enabled-card{display:block;border:1px solid #72777b;border-radius:6px;background:#1f1f1f}
+.wm-workspace-strip>.wm-agent-enabled-card.is-selected{border-color:#63b3df;background:#2c2e2f}
+.wm-workspace-strip .wm-agent-enabled-card>.wm-workspace-item{border:0;min-height:27px;padding:7px 28px 2px 10px;background:transparent}
+.wm-workspace-strip .wm-agent-enabled-card>.wm-workspace-item small.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.wm-workspace-agent{padding:1px 27px 6px 34px;min-width:0}
+.wm-workspace-agent-trigger{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;min-height:24px;background:#111315;color:#c5c5c5;border:1px solid #72777b;border-radius:4px;padding:2px 5px;font-size:10px;text-align:left}
+.wm-workspace-agent-trigger>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wm-workspace-agent-trigger>svg{flex-shrink:0}
+.wm-workspace-agent-menu{position:fixed;z-index:65;overflow:auto;background:#1f1f1f;border:1px solid #72777b;border-radius:6px;color:#d4d4d4;padding:5px;font:12px/1.5 Arial,Helvetica,sans-serif}
+.wm-workspace-agent-menu header{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:5px 7px;border-bottom:1px solid #343638}
+.wm-workspace-agent-menu header strong{font-size:11px;font-weight:500;overflow-wrap:anywhere}
+.wm-workspace-agent-menu header button{display:flex;padding:6px;background:transparent;color:#c5c5c5}
+.wm-workspace-agent-menu>[role=option]{display:block;width:100%;text-align:left;background:transparent;color:#d4d4d4;padding:9px 7px;border-radius:4px}
+.wm-workspace-agent-menu>[role=option]:hover,.wm-workspace-agent-menu>[role=option][aria-selected=true]{background:#2c2e2f;color:#9cdcfe}
+.wm-workspace-agent-menu>[role=option]:focus-visible{outline:2px solid #6dc7ff;outline-offset:-2px}
+.wm-workspace-agent-menu>[role=option]:disabled{opacity:.6;cursor:not-allowed}
+.wm-workspace-agent-menu strong,.wm-workspace-agent-menu small{display:block;overflow-wrap:anywhere}
+.wm-workspace-agent-menu strong{font-size:12px;font-weight:500}
+.wm-workspace-agent-menu small{font-size:10px;color:#b0b0b0;margin-top:3px}
+.wm-workspace-agent-menu p,.wm-workspace-agent-menu footer{padding:8px;font-size:11px;color:#c5c5c5;overflow-wrap:anywhere}
+.wm-workspace-agent-menu footer{font-size:10px;border-top:1px solid #343638}
+@media(max-width:1024px){
+ .management-shell{grid-template-rows:minmax(94px,auto) 46px minmax(0,1fr)}
+ .wm-workspace-bar{gap:8px;padding:7px 10px}
+ .wm-workspace-header-target{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+ .wm-header-project{display:flex;gap:8px;align-items:center;min-width:0}
+ .wm-header-project strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .wm-header-project small{font-size:9px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .wm-workspace-strip{padding:3px;gap:7px}
+ .wm-workspace-strip>.wm-workspace-row,.wm-workspace-strip>.wm-child-metadata{flex-basis:174px}
+ .wm-child-metadata[open]{flex-basis:260px}
+}
 @media(max-width:1024px){.wm-project-toggle{min-height:40px}.wm-catalog-metadata summary{min-height:44px;font-size:12px}.wm-catalog-metadata summary small{font-size:11px}}
 
 .wm-catalog-summary{color:#c5c5c5;font-size:10px;line-height:1.65;margin:9px 3px 12px}.wm-catalog-summary span{display:block}

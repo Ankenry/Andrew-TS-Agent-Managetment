@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TS Management",
-  "version": "1.4.9",
+  "version": "1.4.11",
   "description": "TS Management for Avada Helpdesk with AI ticket and issue review.",
   "permissions": ["activeTab", "alarms", "nativeMessaging", "power", "scripting", "storage", "tabs"],
   "host_permissions": ["https://helpdesk.avada.net/*", "https://ts2.avada.net/*", "http://127.0.0.1:39541/*", "http://127.0.0.1:39542/*", "http://127.0.0.1:39543/*", "http://127.0.0.1:5077/*", "http://127.0.0.1:5088/*"],
@@ -11,7 +11,7 @@
   "content_scripts": [
     {
       "matches": ["https://helpdesk.avada.net/*"],
-      "js": ["automatic-history.js", "analytics-view.js", "speech-player.js", "news-view.js", "han-auto-view.js", "widget.js"],
+      "js": ["automatic-history.js", "analytics-view.js", "speech-player.js", "news-view.js", "han-auto-view.js", "workshift-checkin.js", "widget.js"],
       "run_at": "document_idle"
     }
   ],

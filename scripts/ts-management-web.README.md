@@ -126,6 +126,37 @@ Nút **Tracing** mở địa chỉ trace web mà thiết bị đang dùng vào �
 `GET/POST /api/dfu/*` (DFY Accessibility, xem mục dưới).
 Mọi request (trừ health) cần header `X-TS-Web-Key` hoặc `?key=` khi đặt `TS_WEB_PIN`.
 
+## Ticket Analystic (backend candidate, web only — 13/11/2026)
+
+Namespace riêng `/api/ticket-analystic/*`, không dùng Analytics AI accuracy hay tracing5077.
+Contract `ticket-analystic.v2`: capabilities/members/actual shifts, summary, events/tickets,
+CS ranking, registry, coverage và sync status. GET chỉ đọc local tables, không chạy sync.
+Summary/shifts cấp frozen snapshotId; drilldowns reuse token và authenticated cursor;
+hết hạn/filter mismatch trả409 CURSOR_STALE. Counts observed vẫn hiển thị khi thiếu history,
+manual/expected/ranking không được suy từ current active hoặc tên người.
+
+Default assignmentKind=all, primary Andrew normalized under-allocation, min sample20;
+roleTS/groupTS2 default, TSL chờ quyết định. Ca là actual check-in/out, không planned hours.
+Backend tính mọi metric; Hanbui owner web UI. Full contract/schema/generated fixtures:
+`runtime/agent-artifacts/ticket-analystic-20261113/`.
+
+DB production đã được chuẩn bị riêng ngày13/11/2026:10bảng mới, một lượt GET-source
+budget10 cho ngày13/11, requestId `ticket-analystic-activation-20261113-01`.
+Run kết thúc partial_budget;2action records,1observed addition,202member/head observations;
+provenance/history vẫn chưa xác minh. Web5088 chưa restart/nav activation; chưa có schedule.
+Không chạy lại requestId hoặc dùng generic migration. Readback và collector proposal ở
+`runtime/agent-artifacts/ticket-analystic-20261113/db-preparation/`.
+Không startup DDL hoặc collector.
+`TICKET_ANALYSTIC_WRITES` mặc định OFF; bật `on` chỉ sau activation được duyệt.
+Explicit POST sync/PUT registry cần existing web access + same-Origin/JSON và header intent
+`X-Ticket-Analystic-Request: 1`, không token riêng và không extension writes.
+Dedicated CLI: `node scripts/ticket-analystic/cli.mjs verify`; migrate/sync cần `--apply`
+và approval production riêng. Không dùng generic `db:migrate`.
+
+Tests: `TICKET_ANALYSTIC_DB_TEST=1 node --test scripts/ticket-analystic/*.test.mjs`
+(isolated database `ticket_analystic_phasea_20261113`, schemas giữ lại). Canonical flow:
+`docs/flows/ticket-analystic (phân bổ ticket CS cho TS2 theo check-in thực tế).md`.
+
 ## Analytics
 
 Trang **Analytics** (navigation) hiển thị tỉ lệ AI check ticket đúng theo reaction của Đại tá trên các comment báo cáo (👍 đúng, 😢 chưa đúng), biểu đồ tròn + cột (7 ngày / 30 ngày / tùy chọn), danh sách ticket đúng/chưa đúng và khối feedback **Train AI**. Server proxy `/api/analytics/*` tới tracing web (5077) và phục vụ `/analytics-view.js` từ `chrome-extension/analytics-view.js` (cùng file với extension). Chi tiết: `scripts/hachimi-trace-web.README.md`.
